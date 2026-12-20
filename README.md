@@ -9,8 +9,9 @@ Live at <https://bee-san.github.io/>.
 ## How it works
 
 - `index.html` is the whole site: inline CSS and JS, no build step.
-- The tiles in the HTML are the full list, with each site's real URL (including custom domains like `cyberfork.skerritt.blog`). Nothing is fetched on load, so the page shows up straight away.
-- To add a site, copy an existing `<li class="tile">` block in `index.html` and change the repo name, URL, description and `--h` tint.
+- The tiles in the HTML are the full list, with each site's real URL (including custom domains like `cyberfork.skerritt.blog`). They show up straight away, with no waiting on the network.
+- After that, the page asks the GitHub API for my public repos and adds a tile for any repo that has Pages enabled, isn't archived, and isn't already listed (as `https://bee-san.github.io/<repo>/`, since the public API doesn't expose custom domains without auth). If GitHub can't be reached or the rate limit is hit, the saved list still shows.
+- To save a new site into the page, copy an existing `<li class="tile">` block in `index.html` and change the repo name, URL, description and `--h` tint.
 - Clicking a tile's site link adds one to its count under the `bee-clicks` key in `localStorage` (this browser only). On load, the most-opened sites come first, then the rest A to Z, and each opened tile shows "opened N×".
 - A search box filters the tiles by name, description and address as you type (press `/` to jump to it, `Esc` to clear, `Enter` to open the first match).
 - A Light/Dark button overrides the system theme. The choice is saved under the `bee-theme` key in `localStorage`, and the pages in this repo share it.
