@@ -274,6 +274,19 @@
     .repo-link:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     .gh { flex: none; }
 
+    .fav {
+      position: relative; z-index: 1;
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; margin-left: auto;
+      padding: 0; border: 1px solid transparent; border-radius: 999px;
+      background: none; color: var(--muted); cursor: pointer;
+    }
+    .fav:hover { background: var(--chip-hover); color: var(--ink); }
+    .fav:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    .fav svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+    .fav[aria-pressed="true"] { color: var(--accent); }
+    .fav[aria-pressed="true"] svg { fill: currentColor; }
+
     .badge {
       padding: 4px 7px;
       border: 1px dashed var(--chip-line);
@@ -341,7 +354,7 @@
         </button>
       </div>
       <h1>Bee's sites</h1>
-      <p class="lede">Everything I've put on GitHub Pages. The ones you open most float to the top, and new sites show up on their own.</p>
+      <p class="lede">Everything I've put on GitHub Pages. Star a site to pin it to the top; after that, the ones you open most come first, and new sites show up on their own.</p>
       <form class="search" role="search" onsubmit="return false">
         <label for="q" class="vh">Search my sites</label>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></g></svg>
@@ -620,12 +633,55 @@
         el.textContent = "opened " + n + "×";
       }
 
-      // Most-opened first, then A to Z. Only done on load so tiles never jump mid-visit.
+      // Favourites live in this browser's localStorage too: a list of repo names.
+      const FAVS_KEY = "bee-favs";
+      let favs = new Set();
+      try { favs = new Set(JSON.parse(localStorage.getItem(FAVS_KEY)) || []); } catch (e) {}
+      const isFav = (li) => favs.has(li.dataset.repo);
+
+      const STAR = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>';
+      function addStar(li) {
+        let btn = li.querySelector(".fav");
+        if (!btn) {
+          btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "fav";
+          btn.innerHTML = STAR;
+          li.querySelector(".actions").append(btn);
+        }
+        const on = isFav(li);
+        btn.setAttribute("aria-pressed", String(on));
+        btn.setAttribute("aria-label", (on ? "Unfavourite " : "Favourite ") + li.dataset.repo);
+        btn.title = on ? "Unfavourite" : "Favourite: pin to the top";
+      }
+
+      // Favourites first, then most-opened, then A to Z.
+      function compareTiles(x, y) {
+        return (isFav(y) - isFav(x)) ||
+          (clicks[y.dataset.repo] || 0) - (clicks[x.dataset.repo] || 0) ||
+          x.dataset.repo.toLowerCase().localeCompare(y.dataset.repo.toLowerCase());
+      }
+
+      // Sorted on load; after that only a star click moves a tile, so tiles never jump on their own.
       const tiles = Array.from(grid.children);
-      tiles.sort((x, y) => (clicks[y.dataset.repo] || 0) - (clicks[x.dataset.repo] || 0) ||
-        x.dataset.repo.toLowerCase().localeCompare(y.dataset.repo.toLowerCase()));
+      tiles.sort(compareTiles);
       grid.append(...tiles);
-      tiles.forEach(showClicks);
+      tiles.forEach((li) => { showClicks(li); addStar(li); });
+
+      grid.addEventListener("click", (e) => {
+        const btn = e.target.closest(".fav");
+        if (!btn) return;
+        const li = btn.closest(".tile");
+        if (isFav(li)) favs.delete(li.dataset.repo); else favs.add(li.dataset.repo);
+        try { localStorage.setItem(FAVS_KEY, JSON.stringify([...favs])); } catch (err) {}
+        addStar(li);
+        // Move just this tile to its new place, and keep focus on its star.
+        const others = Array.from(grid.children).filter((o) => o !== li);
+        const before = others.find((o) => compareTiles(li, o) < 0);
+        grid.insertBefore(li, before || null);
+        btn.focus();
+        statusEl.textContent = isFav(li) ? li.dataset.repo + " pinned to the top." : li.dataset.repo + " unpinned.";
+      });
 
       function countClick(e) {
         const link = e.target.closest(".site-link");
@@ -692,7 +748,7 @@
       function insertSorted(li) {
         const k = key(li.dataset.repo);
         for (const other of grid.children) {
-          if (!(clicks[other.dataset.repo] > 0) && key(other.dataset.repo) > k) {
+          if (!isFav(other) && !(clicks[other.dataset.repo] > 0) && key(other.dataset.repo) > k) {
             grid.insertBefore(li, other);
             return;
           }
@@ -774,6 +830,7 @@
             const li = makeTile(repo);
             insertSorted(li);
             showClicks(li);
+            addStar(li);
           }
           if (q.value.trim()) applySearch(); else setCount();
           if (fresh.length) queueFit();
